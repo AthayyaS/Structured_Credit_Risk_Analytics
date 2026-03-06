@@ -1,0 +1,9 @@
+# Structured Credit & Risk Analytics — CDO Tranche Pricing
+# NYU FRE  |  Athayya S Farahiyah & Syed Ahzam Tariq
+# Install: pip install -r requirements.txt
+
+numpy==2.4.2
+pandas==3.0.1
+scipy==1.17.0
+matplotlib==3.10.8
+openpyxl==3.1.5

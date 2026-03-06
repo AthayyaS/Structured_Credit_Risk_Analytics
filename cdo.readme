@@ -1,0 +1,184 @@
+# Structured Credit & Risk Analytics
+**CDO Tranche Pricing from 10 High-Yield Bonds**
+
+NYU FRE Course Project  
+Authors: Athayya S Farahiyah (asf9890) & Syed Ahzam Tariq (sat10045)
+
+---
+
+## What This Does
+
+1. **Part A** — Simulates correlated bond returns via Gaussian copula (Cholesky decomposition, ρ = 0.20) across 10,000 Monte Carlo scenarios
+2. **Part B** — Models default times using an exponential first-passage model (POD = 1%/qtr, LGD = 60%), computes quarterly cash flows for each bond
+3. **Part C** — Full 10,000-case simulation of pool cash flows across all bonds and scenarios
+4. **Part D** — CDO waterfall: distributes pool CFs to Class A (senior), Class B (mezzanine), Residual (bank equity) — for both simple and optimal tranche structures
+5. **Part E** — Computes tranche PVs, IRR, ROE, default indicators, risk decomposition, and covariance matrix; generates 12-panel research chart
+
+---
+
+## Setup & Run
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
+
+Optional — load parameters directly from Excel:
+```bash
+python main.py --excel Miniproject_3_-_Assignment_3_asf9890_sat10045.xlsx
+python main.py --sims 50000    # more simulations for tighter convergence
+```
+
+If no Excel file is provided, the hardcoded parameters (identical to the Excel values) are used automatically.
+
+---
+
+## Project Structure
+
+```
+cdo-structured-credit/
+│
+├── main.py          ← Entry point — full pipeline + terminal report
+├── data_loader.py   ← Bond parameters, tranche structures, Cholesky
+├── simulation.py    ← Correlated Z, default times, pool CFs, waterfall
+├── analytics.py     ← PV, IRR, ROE, risk decomposition, covariance
+├── charts.py        ← 12-panel research visualisation
+│
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## CDO Structure
+
+### Bond Portfolio
+| Parameter | Value |
+|---|---|
+| Number of bonds | 10 |
+| Face value each | $10mm |
+| Total portfolio FV | $100mm |
+| Annual coupon | 6% |
+| Quarterly coupon payment | $0.15mm/bond |
+| Horizon | 20 quarters (5 years) |
+| POD (probability of default) | 1% per quarter |
+| LGD (loss given default) | 60% |
+| Correlation (uniform) | ρ = 0.20 |
+| Risk-free rate | 1% per quarter |
+
+### Tranche Structures
+
+**Simple (Part B):**
+| Tranche | Face Value | Coupon |
+|---|---|---|
+| Class A | $20mm | 2% annual |
+| Class B | $10mm | 4% annual |
+| Residual | ~$70mm | Bank equity |
+
+**Optimal (Part D):**
+| Tranche | Face Value | Coupon |
+|---|---|---|
+| Class A | $58.58mm | 2% annual |
+| Class B | $10mm | 4% annual |
+| Residual | ~$30mm | Bank equity |
+
+---
+
+## Methodology
+
+### Gaussian Copula for Correlated Defaults
+```
+1. Draw Z_raw ~ N(0, I₁₀)       — independent standard normals
+2. Z_corr = Z_raw @ L.T          — Cholesky L: Σ = LL'
+3. Σ = (1-ρ)I + ρ11'  (ρ = 0.2) — uniform correlation matrix
+```
+
+### Default Time (Exponential First-Passage)
+```
+T_default ~ Exponential(λ),  λ = -ln(1 - POD_quarterly)
+If T_default > 20 quarters → bond survives
+Cash flows:
+  q < default_q:  coupon = FV × 1.5%
+  q = default_q:  recovery = FV × (1 - LGD) = FV × 40%
+  q = 20 (if survived): coupon + FV (principal returned)
+```
+
+### CDO Waterfall Priority
+```
+Each quarter:
+  1. Class A receives coupon (senior)
+  2. Class B receives coupon (mezzanine)
+  3. Residual receives remainder
+
+Final quarter (maturity):
+  1. Class A coupon + principal
+  2. Class B coupon + principal
+  3. Residual gets everything remaining
+```
+
+### IRR Calculation
+Newton-Raphson solving NPV = 0:
+```
+NPV(r) = -PV_scheduled + Σ E[CF_q] / (1+r)^q = 0
+IRR_annual = (1 + IRR_quarterly)^4 - 1
+```
+
+### ROE
+```
+ROE = (Mean Realized PV - Scheduled PV) / Scheduled PV
+```
+
+---
+
+## 12-Panel Chart
+
+| Panel | Description |
+|---|---|
+| 1 | Bond correlation matrix heatmap (ρ = 0.20 structure) |
+| 2 | Simulated bond return distributions (10 bonds overlaid) |
+| 3 | Default quarter distribution (all bonds × all simulations) |
+| 4 | Scheduled vs mean realized pool cash flows by quarter |
+| 5 | Waterfall — Simple structure (mean CFs by tranche) |
+| 6 | Waterfall — Optimal structure (mean CFs by tranche) |
+| 7 | Class A PV distribution: simple vs optimal |
+| 8 | Class B PV distribution: simple vs optimal |
+| 9 | Residual PV distribution: simple vs optimal |
+| 10 | IRR comparison by tranche: simple vs optimal |
+| 11 | Covariance matrix of tranche PVs (optimal structure) |
+| 12 | Monte Carlo convergence — running mean of tranche PVs |
+
+---
+
+## Key Results
+
+### Optimal Structure (10,000 simulations)
+
+| Tranche | IRR (ann.) | ROE | Default Rate |
+|---|---|---|---|
+| Class A ($58.58mm) | ~4.0% | ~0% | ~2.2% |
+| Class B ($10mm) | ~2.6% | ~-6.3% | ~9.5% |
+| Residual (~$30mm) | ~4.1% | — | First-loss |
+
+### Key Insight
+By structuring the CDO into Class A (Aa-rated) and Class B tranches:
+- **Class A** offers near risk-free returns to conservative investors
+- **Class B** offers higher yield with increased default exposure
+- **Residual** allows the bank to retain the diversification premium while transferring specific risk to investors
+- The optimal structure maximizes senior-rated issuance ($58.58mm Class A vs $20mm), improving capital efficiency
+
+---
+
+## Interview Talking Points
+
+**Q: Why use Gaussian copula for CDO default correlation?**
+The Gaussian copula maps individual default times to correlated standard normals. Cholesky decomposition of the correlation matrix generates correlated Z-scores in one matrix multiplication (`Z_corr = Z_raw @ L.T`). It's computationally efficient for 10 bonds × 10,000 simulations. Note: the 2008 crisis exposed limitations of Gaussian copula (tail dependence underestimation) — t-copula would capture tail risk better.
+
+**Q: What does the CDO waterfall achieve economically?**
+It reallocates risk across investor types. Senior tranches absorb losses last — their low default probability justifies investment-grade ratings. Junior tranches absorb first losses but earn higher coupons. The bank retains residual upside. This credit enhancement allows the bank to issue higher-rated securities than the underlying bond portfolio, lowering the funding cost.
+
+**Q: Why does the optimal structure have Class A FV = $58.58mm vs $20mm?**
+The optimal structure maximizes the senior tranche while maintaining acceptable default probability. $58.58mm represents the face value where Class A remains adequately protected by the subordination buffer (Class B + Residual absorb losses first). The Excel solver finds this as the FV that equates the bank's risk-adjusted return to its cost of capital.
+
+---
+
+*10 High-Yield Bonds · Gaussian Copula · Cholesky Decomposition · 10,000 MC Simulations*
